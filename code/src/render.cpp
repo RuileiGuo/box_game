@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include <cstdlib>
+#include<sstream>
 using namespace std;
 string joinNumbers(const vector<long long>& v)
 {
@@ -124,12 +125,12 @@ void drawGame(const Simulator& sim) {
 	
 	const size_t SHOW = 6;   // 传送带最多画 6 个方框，多的用 ... 表示
 	
-	// ===== 第 1 列：输入带 IN
+	//  第 1 列：输入带 IN
 	vector<string> colIn;
 	colIn.push_back("  IN");
 	for (size_t i = 0; i < st.inbox.size() && i < SHOW; i++)
 		addLines(colIn, makeBox(to_string(st.inbox[i])));
-	if (st.inbox.size() > SHOW) colIn.push_back("  ...");
+	if (st.inbox.size()>SHOW) colIn.push_back("  ...");
 	
 	// ===== 第 2 列：手上积木 + 机器人小人 + 空地 =====
 	vector<string> colMid;
@@ -138,16 +139,81 @@ void drawGame(const Simulator& sim) {
 	else addLines(colMid, makeBox(""));
 
 	//小人
-	colMid.push_back("      .--.");
-	colMid.push_back("     /    \\");
-	colMid.push_back("    |  O O |");
-	colMid.push_back("    |  __  |");
-	colMid.push_back("     \\____/");
-	colMid.push_back("    /|    |\\");
-	colMid.push_back("   / |____| \\");
-	colMid.push_back("");
+	string op = "";
+	if(st.lastLine >= 1 && st.lastLine <= (int)prog.size()) 
+	{
+		string s=trimSpace(prog[st.lastLine-1]);
+		istringstream ss(s);
+		string r;
+		ss>>r;
+		op=r;
+		
+		string eye=(st.steps%2)?"O O" : "- -";
+		vector<string> robot;
+		if (op == "inbox") 
+		{
+			robot={"      .--.", 
+				"     /    \\", 
+				"    |  " + eye + " |",
+				"    |  __  |",
+				"     \\____/", 
+				" <- /|    |\\", 
+				"   / |____| \\"};
+		} else if (op == "outbox") {
+			robot={"      .--.",
+				"     /    \\", 
+				"    |  " + eye + " |",
+				"    |  __  |",
+				"     \\____/",
+				"    /|    |\\ ->",
+				"   / |____| \\"};
+		} else if (op == "copyto" || op == "add" || op == "sub") {
+			robot={"      .--.", 
+				"     /    \\", 
+				"    |  " + eye + " |",
+				"    |  __  |", 
+				"     \\____/", 
+				"     /|  |\\",
+				"    _|__|_ "};
+		} else if (op == "copyfrom") {
+			robot={"      .--.", 
+				"     /    \\", 
+				"    |  " + eye + " |",
+				"    |  __  |", 
+		    	"     \\____/", 
+				"     \\|  |/", 
+				"      _|__|_ "};
+		} else if (op == "jump" || op == "jumpifzero") {
+			robot={"      .--.",
+				"     /    \\", 
+				"    |  " + eye + " |",
+				"    |  __  |", 
+				"     \\____/", 
+				"    /|    |\\", 
+				
+				"   / |____| \\", 
+				"      ?"};
+		} else {
+			robot={"      .--.",
+				
+				"     /    \\", 
+				"    |  " + eye + " |", 
+				"    |  __  |", 
+				"     \\____/", 
+				"    /|    |\\", 
+				"   / |____| \\"};
+		}
+		
+	for (int i=0;i<(int )robot.size();i++)
+	{
+		colMid.push_back(robot[i]);
+		
+	}
+		colMid.push_back("   ");
+		
+	}
 	
-      // 空地：所有方框横向拼在同一行，再补一行编号
+      // 空地
 	if (lv.slotCount == 0) {
 		colMid.push_back(" (no slots)");
 	} else {
@@ -165,29 +231,30 @@ void drawGame(const Simulator& sim) {
 		colMid.push_back(num);
 	}
 	
-	// ===== 第 3 列：输出带 OUT（最新的放最上面）=====
+	//第 3 列：输出带 OUT（最新的放最上面）
 	vector<string> colOut;
 	colOut.push_back("  OUT");
 	for (size_t k = 0; k < st.outbox.size() && k < SHOW; k++)
 		addLines(colOut, makeBox(to_string(st.outbox[st.outbox.size() - 1 - k])));
 	if (st.outbox.size() > SHOW) colOut.push_back("  ...");
 	
-	// ===== 第 4 列：程序 CODE（箭头指 pc / lastLine）=====
+	//第 4 列：程序 CODE（箭头指 pc / lastLine）
 	int arrow = (st.status == ST_RUNNING) ? st.pc : st.lastLine;
 	vector<string> colCode;
 	colCode.push_back("===== CODE =====");
 	for (size_t i = 0; i < prog.size(); i++) {
-		int no = (int)i + 1;                      // 行号从 1 开始
+		int no = (int)i + 1;                     
 		string line = (no == arrow ? " > " : "   ") + padRight(to_string(no), 3) + trimSpace(prog[i]);
 		if (st.status == ST_ERROR && no == st.errorLine) line += "   <-- Error";
 		colCode.push_back(line);
 	}
 	
-	// ===== 按行拼起来输出 =====
-	int midWidth = 8 * lv.slotCount + 2;
-	if (midWidth < 16) midWidth = 16;             // 中间列至少 16 字符宽（容纳小人）
 	
-	size_t h = colIn.size();                      // 取 4 列里最高的
+	int midWidth = 8 * lv.slotCount + 2;
+    if (midWidth<16) midWidth=16;
+	
+	
+	size_t h = colIn.size();                      
 	if (colMid.size() > h) h = colMid.size();
 	if (colOut.size() > h) h = colOut.size();
 	if (colCode.size() > h) h = colCode.size();

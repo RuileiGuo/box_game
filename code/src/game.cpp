@@ -48,7 +48,7 @@ bool playLevel(const Level& lv) {
 
     // 3. 逐步模拟，每一步之后重画界面
     Simulator sim(lv, program);
-    sim.setStepLimit(5000);   // 防止死循环时演示停不下来
+    sim.setStepLimit(5000);   // 防止死循环时演示停不下来clash
     clearScreen();
     drawGame(sim);
     while (sim.state().status == ST_RUNNING) {
