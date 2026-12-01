@@ -1,0 +1,15 @@
+14
+inbox
+copyto 0
+sub 0
+copyto 1
+copyfrom 0
+jumpifzero 12
+add 1
+copyto 1
+inbox
+copyto 0
+jump 5
+copyfrom 1
+outbox
+jump 1
