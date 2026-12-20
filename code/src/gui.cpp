@@ -118,28 +118,16 @@ public:
         return "<form method=\"post\" action=\"/action\">" + hidden(action) + "<button class=\"" + cls +
                "\"" + (disabled ? " disabled" : "") + ">" + label + "</button></form>";
     }
-    string level_button(size_t i, bool nav) const
+    string level_button(size_t index) const
     {
-        bool unlocked = is_unlocked(levels, passed, static_cast<int>(i)),
-             done = has_passed(passed, levels[i].id);
-        string out = "<form method=\"post\" action=\"/action\">" + hidden("select") +
-                     "<input type=\"hidden\" name=\"index\" value=\"" + to_string(i) + "\"><button";
-        out += " class=\"" + string(selected == static_cast<int>(i) ? "active" : "") + "\"" +
-               (unlocked ? "" : " disabled") + ">";
-        if (nav)
-            out += "<span class=\"navnum\">" + (i < 9 ? string("0") : string()) + to_string(i + 1) +
-                   "</span><span>" + html(levels[i].name) + "<span class=\"navsmall\">" +
-                   (done       ? "已完成"
-                    : unlocked ? "准备就绪"
-                               : "等待解锁") +
-                   "</span></span><span class=\"navstatus\">" +
-                   (done       ? "✓"
-                    : unlocked ? "↗"
-                               : "·") +
-                   "</span>";
-        else
-            out += done ? "再次挑战 ↗" : unlocked ? "开始挑战 ↗" : "通过前置关卡后解锁";
-        return out + "</button></form>";
+        bool unlocked = is_unlocked(levels, passed, static_cast<int>(index));
+        bool done = has_passed(passed, levels[index].id);
+        string label = done ? "再玩一次" : unlocked ? "进入关卡" : "尚未解锁";
+        ostringstream button_html;
+        button_html << "<form method=\"post\" action=\"/action\">" << hidden("select")
+                    << "<input type=\"hidden\" name=\"index\" value=\"" << index << "\">"
+                    << "<button" << (unlocked ? "" : " disabled") << ">" << label << "</button></form>";
+        return button_html.str();
     }
     void settle()
     {
@@ -320,31 +308,18 @@ public:
         if (automatic)
             page << "<meta http-equiv=\"refresh\" content=\"1;url=/?tick=" << revision
                  << "&amp;token=" << token << "\">";
-        page << "<style>" << STYLE
-             << "</style>"
-                "</head>"
-                "<body>"
-                "<div class=\"shell\">"
-                "<aside class=\"sidebar\">"
-                "<div>"
-                "<div class=\"brand\">"
-                "<span class=\"brandmark\" aria-hidden=\"true\">"
-                "</span>积木工坊"
-                "</div>"
-                "</div>"
-                "<nav class=\"nav\" aria-label=\"关卡选择\">";
+        page << "<style>" << STYLE << "</style></head><body><div class=\"shell\">"
+             << "<header class=\"game-bar\"><div class=\"brand\">"
+             << "<span class=\"brandmark\" aria-hidden=\"true\"></span>积木工坊</div>";
         if (selected >= 0)
-            page << button("home", "返回选关", "nav-home");
-        for (size_t i = 0; i < levels.size(); ++i)
-            page << level_button(i, true);
+            page << "<nav class=\"nav\" aria-label=\"游戏导航\">"
+                 << button("home", "← 关卡地图", "nav-home") << "</nav>";
         size_t done = 0;
         for (size_t i = 0; i < levels.size(); ++i)
             if (has_passed(passed, levels[i].id))
                 ++done;
-        page << "</nav><div class=\"sidebar-foot\">通关进度 " << done << " / " << levels.size()
-             << "</div></aside><main class=\"main\"><header class=\"topbar\"><span>"
-             << (selected < 0 ? "关卡总览" : html(levels[selected].name))
-             << "</span><span class=\"pill\">自动保存通关记录</span></header>";
+        page << "<div class=\"progress\"><span aria-hidden=\"true\">★</span> 通关 " << done << " / "
+             << levels.size() << "</div></header><main class=\"main\">";
         if (!notice.empty())
             page << "<div class=\"notice " << (notice_error ? "error" : "") << "\" role=\"status\">"
                  << html(notice) << "</div>";
@@ -360,30 +335,23 @@ public:
     }
     void draw_levels(ostringstream& page) const
     {
-        page << "<section class=\"welcome\">"
-                "<div>"
-                "<h1>选择关卡"
-                "</h1>"
-                "<p class=\"lead\">编写指令，让机器人按目标顺序输出积木。"
-                "</p>"
-                "</div>"
-                "<div class=\"mini-track\" aria-hidden=\"true\">"
-             << cube("1") << cube("2") << "<span>→</span>" << cube("1", "output") << cube("2", "output")
-             << "</div></section><div class=\"grid\">";
+        page << "<section class=\"welcome\"><div><h1>关卡地图</h1>"
+             << "<p class=\"lead\">编写指令，带机器人完成每一站的积木任务。</p></div>"
+             << "<div class=\"map-robot\">" << ROBOT << "</div></section>"
+             << "<div class=\"grid\">";
         for (size_t i = 0; i < levels.size(); ++i)
         {
             bool unlocked = is_unlocked(levels, passed, static_cast<int>(i));
-            page << "<section class=\"level-card " << (unlocked ? "" : "locked")
-                 << "\"><div class=\"level-top\"><span class=\"level-index\">关卡 " << (i < 9 ? "0" : "")
-                 << i + 1 << "</span><span class=\"pill\">"
-                 << (has_passed(passed, levels[i].id) ? "✓ 已完成"
-                     : unlocked                       ? "可挑战"
-                                                      : "未解锁")
-                 << "</span></div><h2>" << html(levels[i].name) << "</h2><p>"
-                 << html(levels[i].description) << "</p>" << level_button(i, false) << "</section>";
+            bool done = has_passed(passed, levels[i].id);
+            string progress = done ? "cleared" : unlocked ? "available" : "locked";
+            page << "<section class=\"level-card " << progress << "\">"
+                 << "<div class=\"level-index\" aria-label=\"关卡 " << i + 1 << "\">" << i + 1
+                 << "</div><h2>" << html(levels[i].name) << "</h2>";
+            if (done)
+                page << "<span class=\"level-clear\">★ 已通关</span>";
+            page << level_button(i) << "</section>";
         }
-        page << "</div><div class=\"help\">玩法：选择关卡 → 键盘编写或导入程序 → 应用程序 → "
-                "单步观察或连续运行。输出必须与目标的数字、顺序、数量完全一致。</div>";
+        page << "</div>";
     }
     void draw_workbench(ostringstream& page) const
     {
@@ -398,12 +366,13 @@ public:
              << "</div><h1>" << html(level_data.name) << "</h1><p class=\"lead\">"
              << html(level_data.description) << "</p></div></section>";
         page << "<div class=\"workbench\"><div><section class=\"panel\"><div "
-                "class=\"panelbar\"><span>模拟工作台</span><small class=\"active-label\">"
+                "class=\"panelbar\"><span>积木车间</span><small class=\"active-label\">"
              << (!loaded     ? "等待程序"
                  : ended     ? html(sim->result_text())
-                 : automatic ? "● 连续运行中"
-                             : "● 单步 / 已暂停")
-             << "</small></div><div class=\"board\"><div><div class=\"belt-label\">输入 IN<span>剩余 "
+                 : automatic ? "● 运行中"
+                             : "● 就绪")
+             << "</small></div><div class=\"board" << (automatic ? " running" : "")
+             << "\"><div><div class=\"belt-label\">输入传送带<span>剩余 "
              << state_data.inbox.size() << " 块</span></div><div class=\"belt\">";
         for (size_t i = 0; i < state_data.inbox.size() && i < 5; ++i)
             page << cube(to_string(state_data.inbox[i]));
@@ -411,14 +380,12 @@ public:
             page << "<div class=\"empty-hint\">输入已空<br>—</div>";
         if (state_data.inbox.size() > 5)
             page << "<div class=\"more\">+" << state_data.inbox.size() - 5 << " 块</div>";
-        page << "</div></div><div class=\"robot-zone\"><div class=\"hand-label\">当前积木</div><div "
+        page << "</div></div><div class=\"robot-zone\"><div class=\"hand-label\">手中积木</div><div "
                 "class=\"hand\">"
              << cube(state_data.has_hand ? to_string(state_data.hand) : "—",
                      state_data.has_hand ? "" : "empty")
              << "</div>" << ROBOT << "<div class=\"robot-shadow\"></div>";
-        if (level_data.slot_count == 0)
-            page << "<div class=\"no-slots\">本关无需使用空地</div>";
-        else
+        if (level_data.slot_count > 0)
         {
             page << "<div class=\"floor\">";
             for (int i = 0; i < level_data.slot_count; ++i)
@@ -428,8 +395,8 @@ public:
                      << "<small>空地 " << i << "</small></div>";
             page << "</div>";
         }
-        page << "</div><div><div class=\"belt-label\">输出 OUT<span>已输出 " << state_data.outbox.size()
-             << " 块</span></div><div class=\"belt\">";
+        page << "</div><div><div class=\"belt-label\">输出传送带<span>已输出 "
+             << state_data.outbox.size() << " 块</span></div><div class=\"belt\">";
         size_t start = state_data.outbox.size() > 5 ? state_data.outbox.size() - 5 : 0;
         if (start)
             page << "<div class=\"more\">前 " << start << " 块见下方</div>";
@@ -437,7 +404,7 @@ public:
             page << cube(to_string(state_data.outbox[i]), "output");
         if (state_data.outbox.empty())
             page << "<div class=\"empty-hint\">等待输出<br>—</div>";
-        page << "</div></div></div><div class=\"target\"><div class=\"target-label\">目标输出</div><div "
+        page << "</div></div></div><div class=\"target\"><div class=\"target-label\">任务目标</div><div "
                 "class=\"chips\">";
         for (size_t i = 0; i < level_data.target.size(); ++i)
             page << "<span class=\"chip "
@@ -464,11 +431,10 @@ public:
         if (ended)
             page << "<section class=\"result " << (sim->passed_level() ? "" : "fail")
                  << "\" role=\"status\"><strong>"
-                 << (sim->passed_level() ? "✓ Success · 任务完成" : html(sim->result_text()))
+                 << (sim->passed_level() ? "★ 通关成功 · Success" : html(sim->result_text()))
                  << "</strong><p>" << html(state_data.message)
-                 << (sim->passed_level() ? "。下一关已解锁，通关记录已尝试保存。"
-                                         : "。修改程序后可以再次挑战。")
-                 << "</p>" << button("home", "返回选关 ↗") << "</section>";
+                 << (sim->passed_level() ? "。" : "。修改程序后可以再次挑战。") << "</p>"
+                 << button("home", "返回关卡地图") << "</section>";
         page << "<details class=\"help\"><summary>完整输入 / 实际输出</summary><p>原始输入：";
         for (size_t i = 0; i < level_data.input.size(); ++i)
             page << level_data.input[i] << " ";
@@ -483,10 +449,10 @@ public:
     void draw_editor(ostringstream& page, const Level& level_data, const State& state_data,
                      bool ended) const
     {
-        page << "<section class=\"panel\"><div class=\"panelbar\"><span>机器人程序</span><small>"
+        page << "<section class=\"panel\"><div class=\"panelbar\"><span>指令控制台</span><small>"
              << sim->program().size()
-             << " 条已载入</small></div><div class=\"editorbar\"><span>PROGRAM.TXT</span><span>"
-             << (editing ? "编辑模式" : "执行视图") << "</span></div>";
+             << " 条已载入</small></div><div class=\"editorbar\"><span>机器人指令</span><span>"
+             << (editing ? "编写中" : "执行记录") << "</span></div>";
         if (editing)
         {
             map<int, string>::const_iterator draft = drafts.find(level_data.id);
@@ -556,7 +522,7 @@ public:
                      << "</code></dt><dd>" << help[i] << "</dd>";
         page << "</dl></details><div class=\"help\">"
              << (editing ? "应用程序会从头开始，并保存本次会话的编辑稿。空行也算一条指令。"
-                         : "蓝色行是下一条指令，结束后标记最后执行行。连续运行每秒刷新，可随时暂停。")
+                         : "高亮行是下一条指令，结束后标记最后执行行。连续运行每秒刷新，可随时暂停。")
              << "<br>指令从 1 编号，空地从 0 编号。运行上限 5,000 步。</div>";
     }
 };
