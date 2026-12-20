@@ -1,92 +1,78 @@
-// =====================================================================
-// progress.cpp —— 过关存档（负责人：B）
-//
-// 存档文件 progress.txt：每行一个已通过的关卡 id，例如
-//     1
-//     2
-// 文件不存在时视为一关都没过。
-//
-// 依赖：core.cpp、levelfile.cpp（必须在本文件之前被 #include）
-// =====================================================================
+// 存档先写临时文件，成功关闭后替换；损坏行跳过，不影响后续记录。
 #include <fstream>
-#include <string>
-#include <vector>
-using namespace std;
-
+#include <cstdio>
+#include <cstdlib>
+#include <climits>
 const string PROGRESS_FILE = "progress.txt";
-
-// 读取存档，返回所有已通过关卡的 id
-vector<int> loadProgress() {
-    vector<int> passedIds;
-	ifstream fin(PROGRESS_FILE.c_str());
-	int id;
-	while (fin >> id)
-	{
-		passedIds.push_back(id);
-	}
-	
-	return passedIds;
-    // TODO(B)：用 ifstream 打开 PROGRESS_FILE，逐个读入整数放进 passedIds
-    //          文件打不开就直接返回空的 passedIds
-   
-}
-
-// 把已通过关卡的 id 写回存档（覆盖原文件）
-void saveProgress(const vector<int>& passedIds)
+string progress_message;
+string progress_path()
 {
-	ofstream fout(PROGRESS_FILE.c_str());
-	for (auto it = passedIds.begin(); it != passedIds.end(); ++it)
-	{
-		fout << *it << endl;
-	}
-
-    // TODO(B)：用 ofstream 打开 PROGRESS_FILE，每行写一个 id
-    
+    const char* path = getenv("BOX_GAME_PROGRESS");
+    return path && *path ? path : PROGRESS_FILE;
 }
-
-// levelId 这一关是否已经通过
-bool hasPassed(const vector<int>& passedIds, int levelId) 
+bool has_passed(const vector<int>& ids, int id)
 {
-	for(int i=0;i<(int )passedIds.size();i++)
-	{
-		if(levelId==passedIds[i]) return true;
-		
-	}
-    // TODO(B)：遍历 passedIds 查找 levelId
-    
-    return false;
+    return find(ids.begin(), ids.end(), id) != ids.end();
 }
-
-// 记录 levelId 已通过（已经记录过就不重复加），并立刻保存到文件
-void markPassed(vector<int>& passedIds, int levelId) 
+vector<int> load_progress()
 {
-	if(hasPassed(passedIds,levelId))
-	{
-		return ;
-		
-	}
-	else
-	{
-		passedIds.push_back(levelId);
-		
-		saveProgress(passedIds);
-		
-	}
-    // TODO(B)：if (!hasPassed(...)) push_back，然后 saveProgress(passedIds)
-    
+    vector<int> ids;
+    ifstream file(progress_path().c_str());
+    string line;
+    while (read_line_with_limit(file, line))
+    {
+        long long id;
+        if (read_integer(trim(line), id) && id > 0 && id <= INT_MAX &&
+            !has_passed(ids, static_cast<int>(id)))
+            ids.push_back(static_cast<int>(id));
+    }
+    return ids;
 }
-
-// 关卡列表中第 index 个（从 0 开始）是否已解锁：
-// 第 0 个永远解锁；其余的要求前一个关卡已通过
-bool isUnlocked(const vector<Level>& levels, const vector<int>& passedIds, int index)
+void save_progress(const vector<int>& ids)
 {
-	
-    // TODO(B)
-    
-    if(index == 0)return true;
-	else
-	{
-		return hasPassed(passedIds,levels[index-1].id);
-		
-	}
+    progress_message.clear();
+    string path = progress_path(), temp = path + ".tmp";
+    ofstream file(temp.c_str(), ios::trunc);
+    if (!file)
+    {
+        progress_message = "无法写入存档；本次通关仅保留在内存中。请检查目录写权限。";
+        return;
+    }
+    for (size_t i = 0; i < ids.size(); ++i)
+        file << ids[i] << '\n';
+    file.close();
+    if (!file)
+    {
+        progress_message = "存档写入失败，旧存档已保留。";
+        remove(temp.c_str());
+        return;
+    }
+#ifdef _WIN32
+    bool ok =
+        MoveFileExA(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    bool ok = rename(temp.c_str(), path.c_str()) == 0;
+#endif
+    if (!ok)
+    {
+        progress_message = "无法替换存档，旧存档已保留。";
+        remove(temp.c_str());
+    }
+}
+void mark_passed(vector<int>& ids, int id)
+{
+    if (id <= 0)
+        return;
+    if (!has_passed(ids, id))
+        ids.push_back(id);
+    save_progress(ids); // 重试以前失败的保存。
+}
+bool is_unlocked(const vector<Level>& levels, const vector<int>& ids, int index)
+{
+    if (index < 0 || index >= static_cast<int>(levels.size()))
+        return false;
+    for (int i = 0; i < index; ++i)
+        if (!has_passed(ids, levels[i].id))
+            return false;
+    return true;
 }

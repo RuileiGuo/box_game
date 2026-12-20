@@ -1,0 +1,7 @@
+id 101
+name 双倍派送
+desc 把每个输入数字乘以 2 后输出。只能使用现有指令，试试先复制再相加。
+input 0 -4 7 12
+target 0 -8 14 24
+slots 1
+allowed inbox outbox copyto copyfrom add sub jump jumpifzero
